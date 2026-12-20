@@ -9,9 +9,9 @@
   <link rel="icon" type="image/svg+xml" href="./mark.svg">
   <link rel="preload" href="./fonts/sofia.woff" as="font" type="font/woff" crossorigin>
   <link rel="preload" href="./img/hero.webp" as="image">
-  <link rel="stylesheet" href="./demo.css?v=2">
-  <script defer src="./snow.js" data-z-index="2"></script>
-  <script defer src="./demo.js?v=2"></script>
+  <link rel="stylesheet" href="./demo.css?v=3">
+  <script id="snow-source" defer src="./snow.js?v=3" data-z-index="2"></script>
+  <script defer src="./demo.js?v=3"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
@@ -137,6 +137,7 @@
         <label class="slider"><span>Густота <output for="density"></output></span><input id="density" type="range" min="0.1" max="2" step="0.01" value="1"></label>
         <label class="slider"><span>Ветер <output for="wind"></output></span><input id="wind" type="range" min="-2" max="2" step="0.01" value="0.35"></label>
         <label class="slider"><span>Скорость падения <output for="speed"></output></span><input id="speed" type="range" min="0.3" max="2" step="0.01" value="1"></label>
+        <label class="slider"><span>Сила отталкивания <output for="repulsion"></output></span><input aria-label="Сила отталкивания" id="repulsion" type="range" min="0" max="3" step="0.05" value="1"></label>
         <label class="row">Жесты и прокрутка<input id="interactive" type="checkbox" role="switch" checked></label>
         <label class="row">Экономный режим · 30 FPS<input id="eco" type="checkbox" role="switch"></label>
       </fieldset>
@@ -152,11 +153,12 @@
         <h2 id="codeTitle">Снег на твоём сайте</h2>
         <button class="close" aria-label="Закрыть"><svg aria-hidden="true"><use href="#close"/></svg></button>
       </div>
-      <p>Вставь эту строку в <b>index.html</b> перед <b>&lt;/body&gt;</b>. В коде уже есть выбранные настройки.</p>
+      <p>Вставь код в <b>index.html</b> перед <b>&lt;/body&gt;</b>. Все выбранные настройки уже в теге.</p>
+      <p id="disabled-note" hidden>Снег выключен. Для запуска замени <b>data-enabled="false"</b> на <b>data-enabled="true"</b>.</p>
       <pre><code id="snippet"></code></pre>
       <button id="copyCode" class="primary"><svg aria-hidden="true"><use href="#copy"/></svg><span>Скопировать код</span></button>
       <p>Для локального подключения положи файл рядом с HTML и замени адрес в <b>src</b> на <b>./snow.js</b>.</p>
-      <a href="./snow.js" download="snow.js"><svg aria-hidden="true"><use href="#download"/></svg>Скачать snow.js</a>
+      <a href="./snow.js?v=3" download="snow.js"><svg aria-hidden="true"><use href="#download"/></svg>Скачать snow.js</a>
     </div>
   </dialog>
   <div id="message" role="status"></div>

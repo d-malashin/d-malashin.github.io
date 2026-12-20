@@ -2,9 +2,12 @@
  * Sugrob Snow — standalone Canvas 2D snowfall.
  * <script defer src="./snow.js"></script>
  * Optional data-preset="calm|snow|storm", data-density="1", data-wind="0.35",
- * data-speed="1", data-interactive="true", data-fps="60", data-z-index="2147483646".
+ * data-speed="1", data-enabled="true", data-interactive="true", data-repulsion="1",
+ * data-fps="60", data-z-index="2147483646".
  * density: 0.1..2, wind: -2 (left)..2 (right), speed: 0.3..2, fps: 15..60.
  * The interactive option controls pointer, touch and native scroll response.
+ * repulsion: 0..3 (1 = 100%). Zero disables pointer and touch forces only.
+ * Explicit values override their weather preset. data-enabled="false" starts paused.
  * window.SugrobSnow.set({wind: -1}), .gust(x,y), .stop(), .start(), .destroy()
  * For custom virtual scroll ONLY, call .scrollBy(deltaY) in CSS pixels.
  * With reduced motion enabled the effect waits for an explicit .start().
@@ -18,7 +21,7 @@
     snow:  { density: 1, wind: 0.35, speed: 1 },
     storm: { density: 1.85, wind: 1.65, speed: 1.35 }
   };
-  const opts = { ...presets.snow, fps: 60, interactive: true, zIndex: 2147483646 };
+  const opts = { ...presets.snow, fps: 60, enabled: true, interactive: true, repulsion: 1, zIndex: 2147483646 };
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const PI = Math.PI, TAU = 2 * PI, rand = Math.random, sin = Math.sin;
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -180,7 +183,7 @@
 
   // Local wind grid. A sweep injects forward flow with two counter-rotating
   // eddies at the sides. Only cells around the stroke need to be updated.
-  function impulse(x,y,dx,dy,r,strength,burst) {
+  function impulse(x,y,dx,dy,r,strength,burst,limit=1450) {
     const left=Math.max(0,Math.floor((x-r)*inv)), right=Math.min(cols-1,Math.ceil((x+r)*inv));
     const top=Math.max(0,Math.floor((y-r)*inv)), bottom=Math.min(rows-1,Math.ceil((y+r)*inv));
     for(let j=top;j<=bottom;j++) {
@@ -189,10 +192,11 @@
         if(d>1) continue;
         const k=i+j*cols, f=(1-d)*(1-d)*strength;
         const cross=rx*dy-ry*dx;
-        const fx=burst ? rx*3.8-ry*1.8 : dx+5.2*ry*cross;
-        const fy=burst ? ry*3.8+rx*1.8-.22 : dy-5.2*rx*cross;
-        u[k]=clamp(u[k]+fx*f,-1450,1450);
-        v[k]=clamp(v[k]+fy*f,-1450,1450);
+        // The normal component pushes flakes away on both sides of the stroke.
+        const fx=burst ? rx*3.8-ry*1.8 : dx+(5.2*ry+1.25*dy)*cross;
+        const fy=burst ? ry*3.8+rx*1.8-.22 : dy-(5.2*rx+1.25*dx)*cross;
+        u[k]=clamp(u[k]+fx*f,-limit,limit);
+        v[k]=clamp(v[k]+fy*f,-limit,limit);
       }
     }
     life=2.25;
@@ -203,7 +207,7 @@
     impulse(x,y,0,0,compact?128:211,clamp(force,0,2)*840,true);
   }
   function pointer(e) {
-    if (!playing || !opts.interactive || document.hidden) return;
+    if (!playing || !opts.interactive || !opts.repulsion || document.hidden) return;
     // On mobile the browser may cancel Pointer Events once native scrolling
     // starts. Passive Touch Events continue the same stroke without blocking it.
     const touch=e.touches;
@@ -213,7 +217,7 @@
     const t=performance.now();
     if (cursor.id!==id || t-cursor.t>160 || e.type==='pointerdown') {
       cursor.prevX=point.clientX; cursor.prevY=point.clientY;
-      if(e.type==='pointerdown' && e.button===0) gust(point.clientX,point.clientY,.88);
+      if(e.type==='pointerdown' && e.button===0) gust(point.clientX,point.clientY,.88*opts.repulsion);
     }
     cursor.x=point.clientX; cursor.y=point.clientY; cursor.t=t; cursor.id=id;
     cursor.dirty=true;
@@ -246,10 +250,11 @@
         const pressure=Math.min(1,len/(dt*1350));
         const radius=(compact ? 82 : 132)*(1+pressure*.59);
         const samples=Math.min(10,Math.ceil(len/(radius*.34)));
-        const amount=Math.min(900,len*(8+pressure*5))/samples;
+        const amount=opts.repulsion*Math.min(900,len*(8+pressure*5))/samples;
+        const limit=1450*Math.sqrt(opts.repulsion);
         for(let i=1;i<=samples;i++) {
           impulse(cursor.prevX+dx*i/samples,cursor.prevY+dy*i/samples,
-            dx/len,dy/len,radius,amount,false);
+            dx/len,dy/len,radius,amount,false,limit);
         }
       }
       cursor.prevX=cursor.x; cursor.prevY=cursor.y; cursor.dirty=false;
@@ -358,15 +363,19 @@
     paint(dt);
     adapt(now,performance.now()-start);
   }
+  function clearPointer() {
+    cursor.dirty=false;cursor.t=-Infinity;
+    life=0;
+    if(u){u.fill(0);v.fill(0);}
+  }
   function sync() {
     if(!attached || gone)return;
     if(!playing || document.hidden) {
       if(frame) cancelAnimationFrame(frame);
       frame=0;
       if(!playing)style.setProperty('display','none','important');
-      cursor.dirty=false;cursor.t=-Infinity;
-      lift=scrollDelta=life=0;
-      if(u){u.fill(0);v.fill(0);}
+      clearPointer();
+      lift=scrollDelta=0;
     } else if(!frame) {
       if(!atlas)makeAtlas();
       style.setProperty('display','block','important');
@@ -378,20 +387,28 @@
     if(gone || !values)return;
     if(Object.prototype.hasOwnProperty.call(presets,values.preset))Object.assign(opts,presets[values.preset]);
     const oldFps=opts.fps;
-    for(const [key,min,max] of [['speed',.3,2],['density',.1,2],['wind',-2,2],['fps',15,60],['zIndex',-2147483647,2147483647]]) {
+    for(const [key,min,max] of [['speed',.3,2],['density',.1,2],['wind',-2,2],['repulsion',0,3],['fps',15,60],['zIndex',-2147483647,2147483647]]) {
       const n=Number(values[key]);
       if(Number.isFinite(n))opts[key]=clamp(n,min,max);
     }
-    if(values.interactive!=null)opts.interactive=!['0','false','off'].includes(String(values.interactive));
+    for(const key of ['enabled','interactive']) {
+      if(values[key]!=null)opts[key]=!['0','false','off'].includes(String(values[key]).toLowerCase());
+    }
+    if(!opts.interactive || !opts.repulsion)clearPointer();
+    if(!opts.interactive)lift=scrollDelta=0;
     opts.fps=Math.round(opts.fps);
     style.setProperty('z-index',String(Math.round(opts.zIndex)),'important');
     if(opts.fps!==oldFps){
       nextResize=true;maxFps=60;due=0;
       frames=cost=easy=0;sampleTime=performance.now();
     }
+    if(values.enabled!=null) {
+      playing=opts.enabled && !motion.matches;
+      sync();
+    }
   }
-  function start(){if(!gone){playing=true;sync();}}
-  function stop(){playing=false;sync();}
+  function start(){if(!gone){opts.enabled=playing=true;sync();}}
+  function stop(){opts.enabled=playing=false;sync();}
   function destroy() {
     if(gone)return;
     stop();gone=true;
@@ -410,7 +427,7 @@
     listen(window,'touchmove',pointer);
     listen(window,'scroll',scroll);
     listen(document,'visibilitychange',sync);
-    listen(motion,'change',()=>motion.matches ? stop() : start());
+    listen(motion,'change',()=>{playing=opts.enabled && !motion.matches;sync();});
     sync();
   }
   const api=window.SugrobSnow={set,start,stop,destroy,gust,scrollBy,

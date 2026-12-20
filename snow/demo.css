@@ -111,7 +111,7 @@ dialog{
 }
 dialog[open]{animation:panel-in .2s ease-out}
 dialog::backdrop{background:rgba(3,10,24,.2)}
-#settings{margin:0;top:clamp(16px,100dvh - 600px,calc(var(--vertical) + 62px));left:auto;right:var(--edge)}
+#settings{margin:0;top:clamp(16px,100dvh - 660px,calc(var(--vertical) + 62px));left:auto;right:var(--edge)}
 #settings::backdrop{background:#020a1708}
 .panel{padding:22px 24px 24px}
 .panel-title,.panel-bottom,.row,.slider span{justify-content:space-between}
@@ -133,6 +133,8 @@ input[role=switch]:checked::after{transform:translateX(18px);background:#10182b}
 .presets button{height:38px;flex:1;font-size:.9rem}
 .presets [aria-pressed=true]{color:var(--ink);background:var(--yellow)}
 .slider{display:block;font-size:.92rem;margin:10px 0 12px}
+.slider:has(input[disabled]){opacity:.52}
+.slider input:disabled{cursor:default}
 .slider span{display:flex;margin-bottom:3px}
 output{color:#c8d6ed;font-variant-numeric:tabular-nums}
 input[type=range]{cursor:pointer;width:100%;margin:0;height:22px;accent-color:var(--yellow);display:block}
@@ -141,13 +143,16 @@ input[type=range]{cursor:pointer;width:100%;margin:0;height:22px;accent-color:va
 .panel-bottom .primary{padding:0 18px;gap:8px}
 .panel-bottom svg{width:19px}
 #reset{color:#cbd6e9}
-#integration{width:458px}
+#integration{width:495px}
 #integration .panel{padding:26px}
 #integration .panel-title{margin-bottom:20px}
 p{font-size:1rem;color:#c6d3e6;line-height:1.52;font-weight:500;letter-spacing:-.012em}
 b{color:white;font-weight:700}
 pre{margin:16px 0;padding:16px 17px;border-radius:15px;background:#030a16;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;line-height:1.6;font-size:.91rem;color:#c9e6ff;border:1px solid #ffffff15}
 #copyCode{height:50px;width:100%;margin-bottom:24px}
+#snippet span{display:inline-block;white-space:nowrap}
+#snippet b{color:#ffeb85}
+#disabled-note{font-size:.92rem;color:var(--yellow);margin-top:10px}
 #integration a{display:inline-flex;margin-top:18px;gap:10px;align-items:center;text-decoration:none;color:var(--yellow)}
 noscript{position:fixed;bottom:1rem;left:1rem;padding:1rem;background:#111b;color:white;z-index:5}
 @media(hover:hover){
@@ -223,6 +228,16 @@ noscript{position:fixed;bottom:1rem;left:1rem;padding:1rem;background:#111b;colo
   .panel-bottom button{font-size:.875rem}
   .panel-bottom .primary{padding:0 12px}
   .row{font-size:.85rem}
+  #integration .panel{padding:18px}
+  pre{font-size:.85rem;padding:13px 10px}
+}
+@media(max-height:700px){
+  #settings .panel{padding-block:14px}
+  #settings .panel-title{margin-bottom:3px}
+  #settings .row{height:40px}
+  #settings .presets{margin:7px 0 12px}
+  #settings .slider{margin:9px 0}
+  #settings .panel-bottom{margin-top:10px;padding-top:12px}
 }
 @media(max-height:690px) and (orientation:portrait){
   #hint{display:none!important}

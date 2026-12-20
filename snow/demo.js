@@ -99,18 +99,29 @@
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
   }
   let preset='snow';
+  // Export the configured values, never the temporary FPS or density selected
+  // by automatic performance scaling. The demo's stacking order is local only.
+  function renderSnippet(s) {
+    const snippet=$('#snippet');
+    const attrs={};
+    if(preset)attrs.preset=preset;
+    for(const key of ['enabled','density','wind','speed','repulsion','interactive','fps']) {
+      attrs[key]=s[key];
+    }
+    snippet.textContent='<script defer src="'+$('#snow-source').src+'"';
+    for(const [key,value] of Object.entries(attrs)) {
+      const attr=document.createElement('span');
+      const literal=document.createElement('b');
+      literal.textContent='"'+value+'"';
+      attr.append('data-'+key+'=',literal);
+      snippet.append(' ',attr);
+    }
+    snippet.append('></script>');
+    $('#disabled-note').hidden=s.enabled;
+  }
   function embed(){
     if(settings.open)settings.close();
-    const s=snow.state, params=[];
-    if(preset) {
-      if(preset!=='snow')params.push('data-preset="'+preset+'"');
-    } else for(const key of ['density','wind','speed']) {
-      params.push('data-'+key+'="'+s[key]+'"');
-    }
-    if(s.fps===30)params.push('data-fps="30"');
-    if(!s.interactive)params.push('data-interactive="false"');
-    const url=new URL('./snow.js',location.href);
-    $('#snippet').textContent='<script defer src="'+url.href+'"'+(params.length?' '+params.join(' '):'')+'></script>';
+    renderSnippet(snow.state);
     $('#copyCode span').textContent='Скопировать код';
     integration.showModal();
   }
@@ -134,30 +145,35 @@
     $('#enabled').checked=state.playing;
     $('#tuning').disabled=!state.playing;
     $('#interactive').checked=state.interactive;
+    $('#repulsion').disabled=!state.interactive;
     $('#eco').checked=state.fps===30;
     $('#hint').hidden=!state.interactive || !state.playing;
-    $('#hint span').textContent=(touch.matches||narrow.matches)
+    $('#hint span').textContent=(touch.matches||narrow.matches||!state.repulsion)
       ? 'Листай мемы, чтобы поднять ветер'
       : 'Листай мемы или двигай мышью, чтобы поднять ветер';
     for(const input of sliders) {
       const n=state[input.id];
       input.value=n;
-      $('output[for="'+input.id+'"]').textContent=input.id==='wind'
-        ? (n===0?'Штиль':(n>0?'Вправо ':'Влево ')+Math.round(Math.abs(n)*50)+'%')
+      const label=input.id==='wind'
+        ? (n===0?'Штиль':(n>0?'Вправо ':'Влево ')+(Math.abs(n)*50).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%')
         : input.id==='speed'?n.toLocaleString('ru-RU')+'×':Math.round(n*100)+'%';
+      $('output[for="'+input.id+'"]').textContent=label;
+      input.setAttribute('aria-valuetext',label);
     }
     presets.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.preset===preset)));
+    if(integration.open)renderSnippet(state);
   }
   $('#weather').onclick=()=>{sync();settings.showModal();};
   $('#enabled').onchange=e=>{if(e.target.checked)snow.start();else snow.stop();sync();};
   $('#interactive').onchange=e=>{snow.set({interactive:e.target.checked});sync();};
   $('#eco').onchange=e=>{snow.set({fps:e.target.checked?30:60});sync();};
   $('#reset').onclick=()=>{
-    preset='snow';snow.set({preset,interactive:true,fps:60});
+    preset='snow';snow.set({preset,interactive:true,repulsion:1,fps:60});
     snow.start();sync();
   };
   sliders.forEach(input=>input.oninput=()=>{
-    preset=null;snow.set({[input.id]:Number(input.value)});sync();
+    if(input.id!=='repulsion')preset=null;
+    snow.set({[input.id]:Number(input.value)});sync();
   });
   presets.forEach(button=>button.onclick=()=>{
     preset=button.dataset.preset;
