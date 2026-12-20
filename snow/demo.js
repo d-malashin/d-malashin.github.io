@@ -3,15 +3,9 @@
   const $ = sel => document.querySelector(sel);
   const all = sel => Array.from(document.querySelectorAll(sel));
   const snow = window.SugrobSnow;
-  const photos = all('.photo');
+  const scenes = all('.scene');
   const thumbs = all('.picker button');
-  const memes = [
-    ['cat','Я просто','вышел','за хлебом'],
-    ['shiba','Всё под','полным','контролем'],
-    ['coffee','А можно','утро','после обеда?'],
-    ['goose','Коллеги,','вы меня','слышите?'],
-    ['zen','На связи','после','праздников']
-  ];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let index = 0, queue = [], toastTimer;
   function showMessage(text) {
     const toast = $('#message');
@@ -20,53 +14,62 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(()=>toast.classList.remove('show'),2100);
   }
+  // Each meme is a real section. The browser handles swipes, wheel and inertia.
+  // Read all measurements before writing styles so a resize needs one layout.
   function fit() {
-    const cap = $('.caption');
-    const unit = parseFloat(getComputedStyle(cap).fontSize);
-    const first = $('#line1').offsetWidth/unit;
-    const last = $('#line3').offsetWidth/unit;
-    const width = Math.max(last, first+.5, $('#line2').offsetWidth/unit);
-    cap.style.setProperty('--marks', (first+.04)+'em');
-    $('.swash').style.width = (last*1.025)+'em';
-    cap.style.zoom = String(Math.min(1,4.27/width));
-  }
-  function select(n, update=true) {
-    const changed = index!==n;
-    index = n;
-    photos.forEach((img,i)=>{
-      img.classList.toggle('active',n===i);
-      img.setAttribute('aria-hidden',String(n!==i));
-      thumbs[i].setAttribute('aria-pressed',String(n===i));
+    const sizes = scenes.map(scene=>{
+      const cap = scene.querySelector('.caption');
+      const unit = parseFloat(getComputedStyle(cap).fontSize);
+      const [first, middle, last] = [...cap.querySelectorAll('span')].map(line=>line.offsetWidth/unit);
+      return {cap, first, last, width:Math.max(last, first+.5, middle)};
     });
-    for(let i=1;i<=3;i++) $('#line'+i).textContent=memes[n][i];
-    $('.hero').classList.remove('changing');
-    fit();
-    if(changed) $('.hero').classList.add('changing');
-    if(update) history.replaceState(null,'','#'+memes[n][0]);
+    for(const {cap,first,last,width} of sizes) {
+      cap.style.setProperty('--marks', (first+.04)+'em');
+      cap.querySelector('.swash').style.width = (last*1.025)+'em';
+      cap.style.zoom = String(Math.min(1,4.27/width));
+    }
   }
-  function fromHash() {
-    select(Math.max(0,memes.findIndex(m=>m[0]===location.hash.slice(1))),false);
+  function markCurrent(n) {
+    index=n;
+    thumbs.forEach((thumb,i)=>thumb.setAttribute('aria-pressed',String(n===i)));
+    const hash='#'+scenes[n].id;
+    if(hash!==location.hash && (n!==0 || location.hash))history.replaceState(null,'',hash);
   }
-  thumbs.forEach((el,n)=>el.addEventListener('click',()=>select(n)));
-  $('#next').addEventListener('click',()=>{
-    queue=queue.filter(n=>n!==index);
-    if(!queue.length)queue=memes.map((m,i)=>i).filter(n=>n!==index);
-    const i=Math.floor(Math.random()*queue.length);
-    select(queue.splice(i,1)[0]);
+  function select(n) {
+    const nearby = Math.abs(index-n)===1 && !reduced.matches;
+    scenes[n].scrollIntoView({block:'start',behavior:nearby?'smooth':'instant'});
+  }
+  const visible = new IntersectionObserver(entries=>{
+    for(const entry of entries) {
+      if(entry.intersectionRatio>.5)markCurrent(scenes.indexOf(entry.target));
+    }
+  },{threshold:.51});
+  const actions=$('#action-template').content;
+  scenes.forEach((scene,n)=>{
+    scene.querySelector('.actions').replaceWith(actions.cloneNode(true));
+    scene.querySelector('.shareMeme').onclick=()=>share(n);
+    scene.querySelector('.next').onclick=()=>{
+      queue=queue.filter(i=>i!==n);
+      if(!queue.length)queue=scenes.map((_,i)=>i).filter(i=>i!==n);
+      const next=queue.splice(Math.floor(Math.random()*queue.length),1)[0];
+      select(next);
+      scenes[next].querySelector('.next').focus({preventScroll:true});
+    };
+    visible.observe(scene);
+    thumbs[n].addEventListener('click',()=>select(n));
   });
   document.addEventListener('keydown',e=>{
     if($('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey)return;
     const d=e.key==='ArrowRight' ? 1 : e.key==='ArrowLeft' ? -1 : 0;
-    if(d) {
-      e.preventDefault();
-      select((index+d+memes.length)%memes.length);
-      if(document.activeElement.closest('.picker'))thumbs[index].focus();
-    }
+    if(!d)return;
+    e.preventDefault();
+    const n=(index+d+scenes.length)%scenes.length;
+    select(n);
+    if(document.activeElement.closest('.picker'))thumbs[n].focus({preventScroll:true});
   });
-  window.addEventListener('hashchange',fromHash);
   window.addEventListener('resize',fit);
   document.fonts.ready.then(fit);
-  fromHash();
+  fit();
 
   async function copy(text) {
     try {await navigator.clipboard.writeText(text);return true;} catch {}
@@ -79,16 +82,16 @@
     try{ok=document.execCommand('copy');}catch{}
     temp.remove();return ok;
   }
-  $('#shareMeme').addEventListener('click',async ()=>{
+  async function share(n) {
     const url=new URL(location.href);
-    url.hash=memes[index][0];
+    url.hash=scenes[n].id;
     if(navigator.share && matchMedia('(pointer:coarse)').matches) {
-      try {await navigator.share({title:memes[index].slice(1).join(' '),url:url.href});return;}
+      try {await navigator.share({title:scenes[n].querySelector('h2').textContent,url:url.href});return;}
       catch(e) {if(e.name==='AbortError')return;}
     }
     if(await copy(url.href))showMessage('Ссылка на мем скопирована');
     else window.prompt('Ссылка на мем',url.href);
-  });
+  }
 
   const settings=$('#settings'),integration=$('#integration');
   for(const dialog of [settings,integration]) {
@@ -123,12 +126,7 @@
     $('#weather').disabled=$('#embed').disabled=true;
     return;
   }
-  const touch=matchMedia('(pointer: coarse)');
-  // The full-screen demo has no native page scroll. Preview a wheel gesture
-  // here only. Embedded snow reacts to real scroll offsets automatically.
-  window.addEventListener('wheel',e=>{
-    if(!e.ctrlKey && !$('dialog[open]'))snow.scrollBy(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1));
-  },{passive:true});
+  const touch=matchMedia('(pointer: coarse)'),narrow=matchMedia('(max-width: 999px), (orientation: portrait)');
   const sliders=all('.slider input');
   const presets=all('.presets button');
   function sync() {
@@ -138,7 +136,9 @@
     $('#interactive').checked=state.interactive;
     $('#eco').checked=state.fps===30;
     $('#hint').hidden=!state.interactive || !state.playing;
-    $('#hint span').textContent=touch.matches?'Проведи пальцем, чтобы поднять ветер':'Проведи мышью, чтобы поднять ветер';
+    $('#hint span').textContent=(touch.matches||narrow.matches)
+      ? 'Листай мемы, чтобы поднять ветер'
+      : 'Листай мемы или двигай мышью, чтобы поднять ветер';
     for(const input of sliders) {
       const n=state[input.id];
       input.value=n;
@@ -164,6 +164,7 @@
     snow.set({preset});sync();
   });
   touch.addEventListener('change',sync);
-  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',sync);
+  narrow.addEventListener('change',sync);
+  reduced.addEventListener('change',sync);
   sync();
 })();
